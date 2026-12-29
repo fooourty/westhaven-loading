@@ -6,6 +6,7 @@ var CONFIG = {
   volume: 0.5,          // how loud the music is: 0 = silent, 1 = as loud as the file. The player's own game volume counts too.
   shuffle: false,       // only for the folder "music": true = every player starts with another song
   tipSeconds: 9,
+  button: "Enter the city",
   // Music from YouTube: off. To use it, write ["the letters behind watch?v=", "title on the radio"] between the brackets.
   youtube: [],
   // [ the big letter or word on the sign, what it does ]

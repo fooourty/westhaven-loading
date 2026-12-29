@@ -29,6 +29,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #141b2b; }
 #screen { position: absolute; left: 1398px; top: 822px; width: 372px; height: 220px; background: #0c0f16; border: 2px solid #2b3040; border-radius: 12px; display: none; }
 #video { position: absolute; left: 8px; top: 10px; width: 356px; height: 200px; }
 #files { position: absolute; right: 150px; top: 966px; width: 440px; text-align: right; font-size: 34px; line-height: 44px; color: #d9d4c6; white-space: nowrap; overflow: hidden; }
+#enter { position: absolute; left: 700px; top: 566px; width: 520px; height: 132px; background: #0b6b4f; border-radius: 26px; cursor: pointer; display: none; }
+#enter .edge { position: absolute; left: 7px; top: 7px; right: 7px; bottom: 7px; border: 5px solid #f6f3ea; border-radius: 20px; }
+#enter span { position: absolute; left: 0; right: 0; top: 40px; text-align: center; font-size: 54px; line-height: 60px; font-weight: 800; }
+#enter:hover, #enter.down { background: #0f8763; }
 </style>
 </head>
 <body>
@@ -39,6 +43,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #141b2b; }
   <div class="sign" id="tip"><div class="edge"></div><div id="key"></div><div id="does"></div></div>
   <div id="radio"><div id="station"></div><div id="song"></div><canvas id="bars" width="86" height="56"></canvas></div>
   <div id="files"></div>
+  <div id="enter"><div class="edge"></div><span></span></div>
   <div id="screen"><div id="video"></div></div>
 </div>
 <script>
@@ -52,6 +57,43 @@ document.write('<script src="config.js?' + new Date().getTime() + '"><\/script><
   function text(id, value) { var e = el(id); if (e.textContent !== value) e.textContent = value; }
   var START = 12, total = 0, needed = 0, share = 0, shown = 0, arrived = false, born = new Date().getTime();
   text("city", CONFIG.city); text("sub", CONFIG.subtitle); text("station", CONFIG.station);
+
+  // ENTERING THE CITY ---------------------------------------------------------
+  // Garry's Mod always closes its loading screen by itself. Right after that our addon opens this page again with
+  // "ready" in the address: everything stands where it was, and the button waits for the player.
+  var READY = /[?&]ready\b/.test(location.search), drive = 0, going = false; // drive: 0 = waiting, 1 = in the city
+  function enter() {
+    if (!READY || going) return;
+    going = true; el("enter").className = "down";
+    var from = player ? player.volume : 0, begin = new Date().getTime(), fade = setInterval(function () {
+      var t = Math.min(1, (new Date().getTime() - begin) / 850);
+      drive = t;
+      if (player) player.volume = from * (1 - t);
+      if (t < 1) return;
+      clearInterval(fade);
+      if (player) player.pause();
+      if (window.WESTHAVEN && WESTHAVEN.enter) WESTHAVEN.enter(); // the game takes the page away
+    }, 15);
+  }
+  if (READY) {
+    share = shown = 1; arrived = true;
+    text("status", "You have arrived");
+    el("enter").getElementsByTagName("span")[0].textContent = CONFIG.button || "Enter the city";
+    el("enter").style.display = "block";
+    el("enter").onclick = enter;
+    document.addEventListener("keydown", function (e) { if (e.keyCode === 13 || e.keyCode === 32) enter(); });
+    window.EnterCity = enter;
+  }
+  // The song goes on where it was. Both pages can read this, when the browser of the game allows it.
+  function remember() { try { if (player && playing && !READY) localStorage.setItem("westhaven", [index - 1, player.currentTime, new Date().getTime()].join("|")); } catch (e) {} }
+  function resume() {
+    try {
+      var saved = (localStorage.getItem("westhaven") || "").split("|"), away = (new Date().getTime() - Number(saved[2])) / 1000;
+      if (saved.length === 3 && away >= 0 && away < 120) return { song: Number(saved[0]), time: Number(saved[1]) };
+    } catch (e) {}
+    return null;
+  }
+  setInterval(remember, 500);
 
   // WHAT THE GAME TELLS US ----------------------------------------------------
   function goal(value) { if (value > share) share = Math.min(value, 1); }
@@ -92,8 +134,9 @@ document.write('<script src="config.js?' + new Date().getTime() + '"><\/script><
   nextTip(); setInterval(nextTip, CONFIG.tipSeconds * 1000);
 
   // RADIO -----------------------------------------------------------------------
-  var songs = window.MUSIC || [], player, gameVolume = 1, index = CONFIG.shuffle ? Math.floor(Math.random() * songs.length) : 0, broken = 0, playing = false;
-  function loud() { var v = Math.max(0, Math.min(1, CONFIG.volume * gameVolume));
+  var songs = window.MUSIC || [], player, gameVolume = Number((location.search.match(/[?&]vol=([\d.]+)/) || [0, 1])[1]), index = CONFIG.shuffle ? Math.floor(Math.random() * songs.length) : 0, broken = 0, playing = false;
+  function loud() {
+    if (going) return; var v = Math.max(0, Math.min(1, CONFIG.volume * gameVolume));
     if (player) player.volume = v;
     if (!over && tube && tube.setVolume) { tube.unMute(); tube.setVolume(Math.round(v * 100)); }
    }
@@ -112,12 +155,18 @@ document.write('<script src="config.js?' + new Date().getTime() + '"><\/script><
     player.addEventListener("ended", function () { broken = 0; next(); });
     player.addEventListener("playing", function () { playing = true; broken = 0; });
     player.addEventListener("error", function () { broken++; setTimeout(next, 300); });
+    var back = READY && resume();
+    if (back && songs[back.song % songs.length]) {
+      index = back.song;
+      var jump = function () { player.removeEventListener("loadedmetadata", jump); try { player.currentTime = back.time; } catch (e) {} };
+      player.addEventListener("loadedmetadata", jump);
+    }
     next();
   }
   document.addEventListener("click", function () { if (!playing && player) player.play(); });
 
   // YouTube: its own player on the screen of the car. Old browsers cannot do it, then the radio plays the songs of the folder.
-  var tubes = CONFIG.youtube || [], tube, now_ = 0, failed = 0, heard = false, ready = false, over = false;
+  var tubes = READY ? [] : CONFIG.youtube || [], tube, now_ = 0, failed = 0, heard = false, ready = false, over = false;
   function screen(on) { el("screen").style.display = on ? "block" : "none"; el("files").style.right = on ? "550px" : "150px"; }
   function giveUp() {
     if (over) return;
@@ -192,14 +241,14 @@ document.write('<script src="config.js?' + new Date().getTime() + '"><\/script><
   function quad(a, b, c2, d) { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c2[0], c2[1]); g.lineTo(d[0], d[1]); g.closePath(); g.fill(); }
   function frame(now) {
     ask(frame);
-    if (now - last < 30) return; // 30 pictures per second are enough, the game needs the computer now
+    if (now - last < (going ? 12 : 30)) return; // 30 pictures per second are enough, the game needs the computer now
     var dt = Math.min((now - last) / 1000, 0.1) || 0.03; last = now;
     var age = (new Date().getTime() - born) / 1000;
     goal(0.35 * (1 - Math.exp(-age / 90)));              // never stands still, even when the game says nothing
     shown += (share - shown) * Math.min(1, dt * 0.9);
     var left = START * (1 - shown);
     text("miles", arrived && left < 0.15 ? "Welcome" : (left >= 10 ? Math.round(left) : left.toFixed(1)) + " mi");
-    speed += ((arrived ? 0.35 : 1) - speed) * dt * 0.5; way += dt * 0.55 * speed;
+    speed += ((going ? 9 : READY ? 0 : arrived ? 0.35 : 1) - speed) * Math.min(1, dt * (going ? 6 : 0.7)); way += dt * 0.55 * speed;
     hor = H * 0.655;
     var sky = g.createLinearGradient(0, 0, 0, hor);
     sky.addColorStop(0, "#141b2b"); sky.addColorStop(0.45, "#3a2a4a"); sky.addColorStop(0.78, "#a24b45"); sky.addColorStop(1, "#f0913a");
@@ -237,7 +286,17 @@ document.write('<script src="config.js?' + new Date().getTime() + '"><\/script><
     g.fillStyle = "#090b11"; g.beginPath(); g.moveTo(0, H); g.lineTo(0, H * 0.862); g.quadraticCurveTo(W / 2, H * 0.822, W, H * 0.862); g.lineTo(W, H); g.fill();
     g.fillStyle = "#1c202c"; g.beginPath(); g.moveTo(0, H * 0.862); g.quadraticCurveTo(W / 2, H * 0.822, W, H * 0.862); g.lineTo(W, H * 0.867); g.quadraticCurveTo(W / 2, H * 0.828, 0, H * 0.867); g.fill();
     bars(now);
+    if (drive > 0) {
+      var push = drive * drive * drive, zoom = 1 + push * 9;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+      g.translate(W / 2, hor - H * 0.03); g.scale(zoom, zoom); g.translate(-W / 2, -(hor - H * 0.03)); g.drawImage(copy(), 0, 0); g.restore();
+      g.fillStyle = "rgba(255,192,106," + Math.min(1, Math.max(0, (drive - 0.35) / 0.65)).toFixed(3) + ")"; g.fillRect(0, 0, W, H);
+      var out = Math.max(0, 1 - drive * 2.2), lift = "translate(" + Math.round((window.innerWidth - 1920 * scale * (1 + push * 6)) / 2) + "px," + Math.round(window.innerHeight * 0.65 - 700 * scale * (1 + push * 6)) + "px) scale(" + scale * (1 + push * 6) + ")";
+      var stage = el("stage"); stage.style.opacity = out; stage.style.webkitTransform = lift; stage.style.transform = lift;
+    }
   }
+  var twin;
+  function copy() { if (!twin) twin = document.createElement("canvas"); twin.width = W; twin.height = H; twin.getContext("2d").drawImage(canvas, 0, 0); return twin; }
   var e = el("bars").getContext("2d");
   function bars(now) {
     e.clearRect(0, 0, 86, 56); e.fillStyle = "#f6a04d";
@@ -247,7 +306,7 @@ document.write('<script src="config.js?' + new Date().getTime() + '"><\/script><
   ask(frame);
 
   // In a normal browser it shows an example, so you can look at it without the game.
-  if (!/gmod|valve/i.test(navigator.userAgent)) {
+  if (!READY && !/gmod|valve/i.test(navigator.userAgent)) {
     var step = 0, demo = Number((location.search.match(/at=([\d.]+)/) || [])[1] || 0);
     SetStatusChanged("Retrieving server info...");
     setInterval(function () {
