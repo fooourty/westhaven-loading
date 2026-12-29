@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Westhaven</title>
+<style>
+@font-face { font-family: Overpass; font-weight: 600; src: url(fonts/overpass-latin-600-normal.woff) format("woff"); }
+@font-face { font-family: Overpass; font-weight: 800; src: url(fonts/overpass-latin-800-normal.woff) format("woff"); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #141b2b; }
+#road { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; font-family: Overpass, Arial, sans-serif; font-weight: 600; color: #f6f3ea;
+  -webkit-transform-origin: 0 0; transform-origin: 0 0; }
+.sign { position: absolute; border-radius: 26px; -webkit-box-sizing: border-box; box-sizing: border-box; }
+.sign .edge { position: absolute; left: 9px; top: 9px; right: 9px; bottom: 9px; border: 6px solid #f6f3ea; border-radius: 19px; }
+#main { left: 150px; top: 104px; width: 1010px; height: 372px; background: #0b6b4f; }
+#main img { position: absolute; left: 56px; top: 58px; width: 172px; height: 172px; }
+#city { position: absolute; left: 262px; top: 62px; font-size: 128px; line-height: 128px; font-weight: 800; letter-spacing: -2px; white-space: nowrap; }
+#sub { position: absolute; left: 268px; top: 184px; font-size: 40px; line-height: 48px; }
+#line { position: absolute; left: 56px; right: 56px; top: 258px; height: 5px; background: #f6f3ea; }
+#status { position: absolute; left: 56px; top: 282px; width: 640px; font-size: 42px; line-height: 56px; white-space: nowrap; overflow: hidden; }
+#miles { position: absolute; right: 56px; top: 272px; font-size: 62px; line-height: 70px; font-weight: 800; white-space: nowrap; }
+#tip { left: 1240px; top: 172px; width: 530px; height: 304px; background: #17509e; text-align: center; }
+#key { position: absolute; left: 30px; right: 30px; top: 58px; font-size: 92px; line-height: 104px; font-weight: 800; white-space: nowrap; }
+#does { position: absolute; left: 44px; right: 44px; top: 178px; font-size: 35px; line-height: 43px; }
+#radio { position: absolute; left: 150px; top: 938px; width: 760px; height: 104px; background: #0c0f16; border: 2px solid #2b3040; border-radius: 10px; color: #f6a04d; }
+#station { position: absolute; left: 28px; top: 16px; font-size: 24px; line-height: 30px; }
+#song { position: absolute; left: 28px; top: 46px; width: 600px; font-size: 36px; line-height: 46px; white-space: nowrap; overflow: hidden; }
+#bars { position: absolute; right: 26px; top: 24px; }
+#screen { position: absolute; left: 1398px; top: 822px; width: 372px; height: 220px; background: #0c0f16; border: 2px solid #2b3040; border-radius: 12px; display: none; }
+#video { position: absolute; left: 8px; top: 10px; width: 356px; height: 200px; }
+#files { position: absolute; right: 150px; top: 966px; width: 440px; text-align: right; font-size: 34px; line-height: 44px; color: #d9d4c6; white-space: nowrap; overflow: hidden; }
+</style>
+</head>
+<body>
+<canvas id="road"></canvas>
+<div id="stage">
+  <div class="sign" id="main"><div class="edge"></div><img src="images/emblem.svg" alt="">
+    <div id="city"></div><div id="sub"></div><div id="line"></div><div id="status">On the way</div><div id="miles"></div></div>
+  <div class="sign" id="tip"><div class="edge"></div><div id="key"></div><div id="does"></div></div>
+  <div id="radio"><div id="station"></div><div id="song"></div><canvas id="bars" width="86" height="56"></canvas></div>
+  <div id="files"></div>
+  <div id="screen"><div id="video"></div></div>
+</div>
+<script src="config.js"></script>
+<script src="music.js"></script>
+<script>
+// Written for the old browser inside Garry's Mod: no modern JavaScript or CSS on purpose.
+(function () {
+  function el(id) { return document.getElementById(id); }
+  function text(id, value) { var e = el(id); if (e.textContent !== value) e.textContent = value; }
+  var START = 12, total = 0, needed = 0, share = 0, shown = 0, arrived = false, born = new Date().getTime();
+  text("city", CONFIG.city); text("sub", CONFIG.subtitle); text("station", CONFIG.station);
+
+  // WHAT THE GAME TELLS US ----------------------------------------------------
+  function goal(value) { if (value > share) share = Math.min(value, 1); }
+  function count() {
+    if (total > 0) {
+      goal(0.95 * (total - Math.max(needed, 0)) / total);
+      text("files", needed > 0 ? (total - needed) + " of " + total + " files" : "");
+    }
+  }
+  window.GameDetails = function (server, url, map, players, steam, mode, volume) {
+    if (typeof volume === "number") { gameVolume = volume; loud(); }
+  };
+  window.SetFilesTotal = function (n) { total = Number(n) || 0; if (needed > total || !needed) needed = total; count(); };
+  window.SetFilesNeeded = function (n) { needed = Number(n) || 0; if (needed > total) total = needed; count(); };
+  window.DownloadingFile = function () { if (needed > 0) { needed--; count(); } text("status", "Loading the city"); };
+  window.SetStatusChanged = function (status) {
+    status = String(status || "");
+    var part = status.match(/(\d+)\s*\/\s*(\d+)/), low = status.toLowerCase();
+    if (part && Number(part[2]) > 1) { // Workshop: "34/227 (12 MB) - Name of the addon"
+      goal(0.85 * Number(part[1]) / Number(part[2]));
+      text("files", part[1] + " of " + part[2] + " addons");
+      text("status", "Loading the city");
+    } else if (low.indexOf("workshop") >= 0) { text("status", "Getting directions"); goal(0.05); }
+    else if (low.indexOf("lua") >= 0) { text("status", "City limits"); goal(0.93); }
+    else if (low.indexOf("client info") >= 0) { text("status", "Entering the city"); text("files", ""); goal(1); arrived = true; }
+    else if (low.indexOf("download") >= 0) { text("status", "Loading the city"); }
+    else if (low.indexOf("retriev") >= 0 || low.indexOf("connect") >= 0) { text("status", "Getting directions"); }
+  };
+
+  // SIGN WITH TIPS --------------------------------------------------------------
+  var tip = Math.floor(Math.random() * CONFIG.tips.length);
+  function nextTip() {
+    var item = CONFIG.tips[tip % CONFIG.tips.length], key = el("key"), size = 92;
+    tip++;
+    key.style.fontSize = size + "px"; key.textContent = item[0]; el("does").textContent = item[1];
+    while (key.scrollWidth > key.clientWidth && size > 40) { size -= 4; key.style.fontSize = size + "px"; }
+  }
+  nextTip(); setInterval(nextTip, CONFIG.tipSeconds * 1000);
+
+  // RADIO -----------------------------------------------------------------------
+  var songs = window.MUSIC || [], player, gameVolume = 1, index = CONFIG.shuffle ? Math.floor(Math.random() * songs.length) : 0, broken = 0, playing = false;
+  function loud() { var v = Math.max(0, Math.min(1, CONFIG.volume * gameVolume));
+    if (player) player.volume = v;
+    if (!over && tube && tube.setVolume) { tube.unMute(); tube.setVolume(Math.round(v * 100)); }
+   }
+  function next() {
+    if (!songs.length || broken >= songs.length) { text("song", "No signal"); playing = false; return; }
+    var song = songs[index % songs.length]; index++;
+    player.src = "music/" + encodeURIComponent(song[0]);
+    text("song", song[1]);
+    loud();
+    var start = player.play();
+    if (start && start["catch"]) start["catch"](function () {}); // a normal browser wants a click first
+  }
+  function radio() { // the songs in the folder "music"
+    if (!songs.length || !window.Audio) { text("song", "No signal"); return; }
+    player = new Audio();
+    player.addEventListener("ended", function () { broken = 0; next(); });
+    player.addEventListener("playing", function () { playing = true; broken = 0; });
+    player.addEventListener("error", function () { broken++; setTimeout(next, 300); });
+    next();
+  }
+  document.addEventListener("click", function () { if (!playing && player) player.play(); });
+
+  // YouTube: its own player on the screen of the car. Old browsers cannot do it, then the radio plays the songs of the folder.
+  var tubes = CONFIG.youtube || [], tube, now_ = 0, failed = 0, heard = false, over = false;
+  function screen(on) { el("screen").style.display = on ? "block" : "none"; el("files").style.right = on ? "550px" : "150px"; }
+  function giveUp() {
+    if (over) return;
+    over = true; screen(false); playing = false;
+    try { if (tube) tube.destroy(); } catch (e) {}
+    radio();
+  }
+  function show() { text("song", tubes[now_][1]); }
+  function another() { now_ = (now_ + 1) % tubes.length; show(); tube.loadVideoById(tubes[now_][0]); }
+  window.onYouTubeIframeAPIReady = function () {
+    if (over) return;
+    screen(true); show();
+    try {
+      tube = new YT.Player("video", { width: 356, height: 200, videoId: tubes[0][0], playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3 }, events: {
+        onReady: function () { if (over) return; loud(); tube.playVideo(); },
+        onStateChange: function (e) {
+          if (over) return;
+          if (e.data === 1) { heard = true; failed = 0; playing = true; loud(); }
+          else if (e.data === 0) another(); // the song has ended
+          else if (e.data === 2) playing = false;
+        },
+        onError: function () { if (over) return; failed++; if (failed >= tubes.length) giveUp(); else another(); }
+      } });
+    } catch (e) { giveUp(); }
+  };
+  if (tubes.length) {
+    show();
+    var script = document.createElement("script"); script.src = "https://www.youtube.com/iframe_api"; script.onerror = giveUp; document.body.appendChild(script);
+    setTimeout(function () { if (!heard) giveUp(); }, 15000);
+  } else radio();
+
+  // THE ROAD --------------------------------------------------------------------
+  var canvas = el("road"), g = canvas.getContext("2d"), W, H, scale;
+  function resize() {
+    var w = window.innerWidth || 1920, h = window.innerHeight || 1080, k = Math.min(1, 1920 / w);
+    W = canvas.width = Math.round(w * k); H = canvas.height = Math.round(h * k);
+    scale = Math.min(w / 1920, h / 1080);
+    var t = "translate(" + Math.round((w - 1920 * scale) / 2) + "px," + Math.round(h - 1080 * scale) + "px) scale(" + scale + ")";
+    el("stage").style.webkitTransform = t; el("stage").style.transform = t;
+  }
+  window.addEventListener("resize", resize); resize();
+  var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+  // Buildings: x from -1 to 1, width, height, windows in the order they light up. The tower of our logo stands in the middle.
+  var city = [], i, r, c;
+  function house(x, w, h, back) {
+    var b = { x: x, w: w, h: h, back: back, lit: [] }, cols = Math.max(2, Math.round(w * 170)), rows = Math.max(3, Math.round(h * 13));
+    for (r = 0; r < rows; r++) for (c = 0; c < cols; c++) if (rnd() < (back ? 0.4 : 0.62)) b.lit.push([(c + 0.28) / cols, (r + 0.35) / rows, 0.44 / cols, 0.36 / rows, rnd(), rnd() < 0.2]);
+    city.push(b);
+  }
+  for (i = 0; i < 70; i++) { var x = -1 + i / 35 + rnd() * 0.015; house(x, 0.014 + rnd() * 0.014, (0.25 + rnd() * 0.6) * (1.05 - Math.abs(x) * 0.7), true); }
+  for (i = 0; i < 74; i++) { x = -1.05 + i / 35 + rnd() * 0.015; house(x, 0.015 + rnd() * 0.02, (0.12 + rnd() * 0.36) * (1.1 - Math.abs(x) * 0.65), false); }
+  function drawCity(cx, base, size, light) {
+    var b, n, k, bx, by, bw, bh, w;
+    for (n = 0; n < city.length; n++) {
+      b = city[n]; bw = b.w * size; bh = b.h * size * 0.076; bx = cx + b.x * size * 0.62 - bw / 2; by = base - bh;
+      if (bx < W && bx + bw > 0) g.fillStyle = b.back ? "#3a2c48" : "#1a1d31", g.fillRect(bx, by, bw + 1, bh + 1);
+      for (k = 0; bx < W && bx + bw > 0 && k < b.lit.length; k++) { w = b.lit[k]; if (w[4] > light) continue; g.fillStyle = w[5] ? "#f6f3ea" : "#f6b25c"; g.fillRect(bx + w[0] * bw, by + w[1] * bh, Math.max(1, w[2] * bw), Math.max(1, w[3] * bh)); }
+      if (n === 69) { // between the two rows: the tower
+        g.fillStyle = "#f6f3ea"; k = size * 0.076;
+        g.fillRect(cx - k * 0.045, base - k * 0.98, k * 0.09, k * 0.98); g.fillRect(cx - k * 0.03, base - k * 1.08, k * 0.06, k * 0.12); g.fillRect(cx - k * 0.006, base - k * 1.3, k * 0.012, k * 0.24);
+      }
+    }
+  }
+  var way = 0, last = 0, speed = 1;
+  function at(z, side) { // z: 0 = here, 1 = horizon
+    var p = 1 / (1 + z * 40), y = hor + (H * 1.02 - hor) * p;
+    return [W / 2 + side * W * 0.62 * p, y, p];
+  }
+  var hor;
+  function quad(a, b, c2, d) { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c2[0], c2[1]); g.lineTo(d[0], d[1]); g.closePath(); g.fill(); }
+  function frame(now) {
+    ask(frame);
+    if (now - last < 30) return; // 30 pictures per second are enough, the game needs the computer now
+    var dt = Math.min((now - last) / 1000, 0.1) || 0.03; last = now;
+    var age = (new Date().getTime() - born) / 1000;
+    goal(0.35 * (1 - Math.exp(-age / 90)));              // never stands still, even when the game says nothing
+    shown += (share - shown) * Math.min(1, dt * 0.9);
+    var left = START * (1 - shown);
+    text("miles", arrived && left < 0.15 ? "Welcome" : (left >= 10 ? Math.round(left) : left.toFixed(1)) + " mi");
+    speed += ((arrived ? 0.35 : 1) - speed) * dt * 0.5; way += dt * 0.55 * speed;
+    hor = H * 0.655;
+    var sky = g.createLinearGradient(0, 0, 0, hor);
+    sky.addColorStop(0, "#141b2b"); sky.addColorStop(0.45, "#3a2a4a"); sky.addColorStop(0.78, "#a24b45"); sky.addColorStop(1, "#f0913a");
+    g.fillStyle = sky; g.fillRect(0, 0, W, hor + 1);
+    var size = Math.min(W, H * 1.9) * (0.62 + 0.62 * shown), sun = H * 0.165;
+    g.fillStyle = "#ffc06a"; g.beginPath(); g.arc(W / 2, hor - sun * 0.12 + sun * 0.55 * shown, sun, 0, Math.PI * 2); g.fill();
+    drawCity(W / 2, hor + 1, size, 0.12 + 0.88 * shown);
+    var land = g.createLinearGradient(0, hor, 0, H); land.addColorStop(0, "#4a3140"); land.addColorStop(0.25, "#251f33"); land.addColorStop(1, "#10131f");
+    g.fillStyle = land; g.fillRect(0, hor, W, H - hor);
+    var far = [W / 2, hor, 0];
+    g.fillStyle = "#1d1f2c"; quad(at(0, -1.25), far, far, at(0, 1.25));
+    g.fillStyle = "#d9d4c6"; quad(at(0, -1.08), far, far, at(0, -1.055)); quad(at(0, 1.055), far, far, at(0, 1.08));
+    var n, z, a, b, s;
+    g.fillStyle = "#f6b25c";
+    for (n = 0; n < 26; n++) { z = (n + 1 - (way * 3) % 1) / 26; a = z * z; b = z + 0.5 / 26; b = Math.min(1, b * b); quad(at(a, -0.022), at(b, -0.022), at(b, 0.022), at(a, 0.022)); }
+    // street lights on both sides
+    for (n = 9; n >= 0; n--) {
+      z = (n + 1 - (way * 0.9) % 1) / 10; z = z * z * 0.9;
+      for (s = -1; s <= 1; s += 2) {
+        a = at(z, s * 1.5); b = a[2] * H;
+        g.strokeStyle = "#0e1019"; g.lineWidth = Math.max(1, b * 0.012); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[0], a[1] - b * 0.95); g.lineTo(a[0] - s * b * 0.2, a[1] - b * 1.0); g.stroke();
+        g.fillStyle = "rgba(255,196,110,0.16)"; g.beginPath(); g.arc(a[0] - s * b * 0.21, a[1] - b * 0.99, b * 0.1, 0, 7); g.fill();
+        g.fillStyle = "#ffe2ae"; g.fillRect(a[0] - s * b * 0.21 - b * 0.03, a[1] - b * 0.995, b * 0.06, Math.max(1, b * 0.014));
+      }
+    }
+    // tail lights of a car in front
+    a = at(0.16, 0.5); b = a[2] * H; g.fillStyle = "#0c0d14"; g.fillRect(a[0] - b * 0.2, a[1] - b * 0.26, b * 0.4, b * 0.26); g.fillRect(a[0] - b * 0.15, a[1] - b * 0.36, b * 0.3, b * 0.14);
+    g.fillStyle = "#e2382e"; g.fillRect(a[0] - b * 0.19, a[1] - b * 0.2, b * 0.08, b * 0.05); g.fillRect(a[0] + b * 0.11, a[1] - b * 0.2, b * 0.08, b * 0.05);
+    // the gantry that carries the signs
+    var ox = (W - 1920 * scale * W / (window.innerWidth || W)) / 2, k = scale * W / (window.innerWidth || W), oy = H - 1080 * k;
+    g.fillStyle = "#5c6170"; g.fillRect(ox + 60 * k, oy + 208 * k, 1800 * k, 14 * k); g.fillRect(ox + 60 * k, oy + 262 * k, 1800 * k, 14 * k);
+    for (n = 0; n < 23; n++) { g.save(); g.translate(ox + (60 + n * 75) * k, oy + 215 * k); g.rotate(n % 2 ? -0.66 : 0.66); g.fillRect(0, n % 2 ? 40 * k : -4 * k, 92 * k, 6 * k); g.restore(); }
+    g.fillStyle = "#474b59"; g.fillRect(ox + 52 * k, oy + 190 * k, 26 * k, hor + H * 0.09 - oy - 190 * k); g.fillRect(ox + 1842 * k, oy + 190 * k, 26 * k, hor + H * 0.09 - oy - 190 * k);
+    // the dashboard of our car
+    g.fillStyle = "#090b11"; g.beginPath(); g.moveTo(0, H); g.lineTo(0, H * 0.862); g.quadraticCurveTo(W / 2, H * 0.822, W, H * 0.862); g.lineTo(W, H); g.fill();
+    g.fillStyle = "#1c202c"; g.beginPath(); g.moveTo(0, H * 0.862); g.quadraticCurveTo(W / 2, H * 0.822, W, H * 0.862); g.lineTo(W, H * 0.867); g.quadraticCurveTo(W / 2, H * 0.828, 0, H * 0.867); g.fill();
+    bars(now);
+  }
+  var e = el("bars").getContext("2d");
+  function bars(now) {
+    e.clearRect(0, 0, 86, 56); e.fillStyle = "#f6a04d";
+    for (var n = 0; n < 7; n++) { var h = playing ? Math.round((0.25 + 0.75 * Math.abs(Math.sin(now / (210 + n * 37) + n * 1.7) * Math.sin(now / 530 + n))) * 8) : 1; for (var j = 0; j < h; j++) e.fillRect(n * 12, 50 - j * 7, 9, 4); }
+  }
+  var ask = window.requestAnimationFrame || window.webkitRequestAnimationFrame || function (f) { setTimeout(function () { f(new Date().getTime()); }, 33); };
+  ask(frame);
+
+  // In a normal browser it shows an example, so you can look at it without the game.
+  if (!/gmod|valve/i.test(navigator.userAgent)) {
+    var step = 0, demo = Number((location.search.match(/at=([\d.]+)/) || [])[1] || 0);
+    SetStatusChanged("Retrieving server info...");
+    setInterval(function () {
+      step += 1; var done = Math.min(227, Math.round(demo * 227 + step * 2));
+      if (done < 227) SetStatusChanged(done + "/227 (14 MB) - Downloading 'Addon'"); else if (step % 9 === 0) SetStatusChanged("Client info sent!");
+    }, 700);
+    if (demo) { shown = demo * 0.85; }
+  }
+})();
+</script>
+</body>
+</html>

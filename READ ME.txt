@@ -1,0 +1,29 @@
+WESTHAVEN LOADING SCREEN
+
+Look at it: double-click index.html. In a normal browser it plays an example (click once for the sound).
+
+MUSIC FROM YOUTUBE
+The songs and their order are in config.js, under "youtube". They play in YouTube's own player on the screen in the car.
+This only works online, not when you double-click index.html: then you hear the folder "music" after a few seconds.
+The same happens for players whose Garry's Mod cannot play YouTube.
+
+YOUR OWN FILES (played when YouTube does not work)
+1. Put your songs into the folder "music". They must be .ogg files, Garry's Mod cannot play .mp3 there.
+   The name of the file is the title on the radio, for example: Night Drive.ogg
+2. Double-click "UPDATE MUSIC.bat".
+3. Upload the folder "music" and the file "music.js" to your website again.
+To remove a song, delete the file and do steps 2 and 3 again.
+
+PUT IT ONLINE (once, free, with GitHub)
+Players see the loading screen before they have any files of the server, so it has to be a real website.
+1. Make an account on github.com and create a new PUBLIC repository, for example "westhaven-loading".
+2. On its page choose "uploading an existing file" and drag EVERYTHING in this folder into it
+   (index.html, config.js, music.js and the folders fonts, images, music). Then "Commit changes".
+3. Settings > Pages > Branch: "main" > Save. After a minute or two the page shows your address, like
+   https://YOURNAME.github.io/westhaven-loading/
+4. Open garrysmod/cfg/server.cfg with Notepad and add this line with your own address:
+   sv_loadingurl "https://YOURNAME.github.io/westhaven-loading/"
+5. Restart the server.
+
+OTHER TEXTS
+The tips on the blue sign, the name of the radio station and the volume are in config.js.
