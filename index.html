@@ -115,7 +115,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #141b2b; }
   document.addEventListener("click", function () { if (!playing && player) player.play(); });
 
   // YouTube: its own player on the screen of the car. Old browsers cannot do it, then the radio plays the songs of the folder.
-  var tubes = CONFIG.youtube || [], tube, now_ = 0, failed = 0, heard = false, over = false;
+  var tubes = CONFIG.youtube || [], tube, now_ = 0, failed = 0, heard = false, ready = false, over = false;
   function screen(on) { el("screen").style.display = on ? "block" : "none"; el("files").style.right = on ? "550px" : "150px"; }
   function giveUp() {
     if (over) return;
@@ -130,7 +130,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #141b2b; }
     screen(true); show();
     try {
       tube = new YT.Player("video", { width: 356, height: 200, videoId: tubes[0][0], playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3 }, events: {
-        onReady: function () { if (over) return; loud(); tube.playVideo(); },
+        onReady: function () { if (over) return; ready = true; loud(); tube.playVideo(); },
         onStateChange: function (e) {
           if (over) return;
           if (e.data === 1) { heard = true; failed = 0; playing = true; loud(); }
@@ -144,7 +144,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #141b2b; }
   if (tubes.length) {
     show();
     var script = document.createElement("script"); script.src = "https://www.youtube.com/iframe_api"; script.onerror = giveUp; document.body.appendChild(script);
-    setTimeout(function () { if (!heard) giveUp(); }, 15000);
+    // Without any sign of life the radio takes over. A player that is there gets longer: there may be an ad before the song.
+    setTimeout(function () { if (!heard && !ready) giveUp(); }, 15000);
+    setTimeout(function () { if (!heard) giveUp(); }, 60000);
   } else radio();
 
   // THE ROAD --------------------------------------------------------------------
