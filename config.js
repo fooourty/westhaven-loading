@@ -6,16 +6,8 @@ var CONFIG = {
   volume: 0.5,          // how loud the music is: 0 = silent, 1 = as loud as the file. The player's own game volume counts too.
   shuffle: false,       // only for the folder "music": true = every player starts with another song
   tipSeconds: 9,
-  // Music from YouTube, played in this order: ["the letters behind watch?v=", "title on the radio"]
-  // Players with an old version of the browser in Garry's Mod hear the songs in the folder "music" instead.
-  youtube: [
-    ["VdGGXvPyBSc", "Lady Pank - Minus 10 w Rio"],
-    ["UqdOZmMQfSk", "Tove Lo - Blood In Your Eyes"],
-    ["rrim6_9VSeM", "AC/DC - Back In Black"],
-    ["KPeT0jTcWGU", "The Clash - Should I Stay or Should I Go"],
-    ["zi60ZrJj34M", "AC/DC - Highway to Hell"],
-    ["FLTchCiC0T0", "Metallica - Seek & Destroy"]
-  ],
+  // Music from YouTube: off. To use it, write ["the letters behind watch?v=", "title on the radio"] between the brackets.
+  youtube: [],
   // [ the big letter or word on the sign, what it does ]
   tips: [
     ["J", "opens your inventory"],

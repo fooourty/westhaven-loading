@@ -41,8 +41,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #141b2b; }
   <div id="files"></div>
   <div id="screen"><div id="video"></div></div>
 </div>
-<script src="config.js"></script>
-<script src="music.js"></script>
+<script>
+// always the newest texts and songs, never the ones the game has saved
+document.write('<script src="config.js?' + new Date().getTime() + '"><\/script><script src="music.js?' + new Date().getTime() + '"><\/script>');
+</script>
 <script>
 // Written for the old browser inside Garry's Mod: no modern JavaScript or CSS on purpose.
 (function () {
